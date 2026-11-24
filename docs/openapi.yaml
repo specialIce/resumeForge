@@ -1,0 +1,942 @@
+openapi: "3.1.0"
+info:
+  title: "ResumeForge API"
+  version: "0.0.1"
+  description: "后端首版接口契约。客户端保持 JSESSIONID 会话，写请求携带 CSRF 令牌。遇到版本冲突时，重新读取对应资源及锁版本。"
+servers: [{"url":"http://localhost:8080","description":"本地联调"}]
+paths:
+  "/actuator/health":
+    get:
+      operationId: "getHealth"
+      summary: "检查应用健康状态"
+      security: []
+      responses:
+        "200": {"description":"请求成功","content":{"application/json":{"schema":{"$ref":"#/components/schemas/Health"}}}}
+        "503": {"$ref":"#/components/responses/Http503"}
+  "/api/v1/auth/csrf":
+    get:
+      operationId: "getCsrf"
+      summary: "获取会话 CSRF 令牌"
+      security: []
+      responses:
+        "200": {"description":"请求成功","content":{"application/json":{"schema":{"$ref":"#/components/schemas/Csrf"}}}}
+  "/api/v1/auth/register":
+    post:
+      operationId: "register"
+      summary: "注册账号"
+      security: [{"CsrfToken":[]}]
+      requestBody:
+        required: true
+        content: {"application/json":{"schema":{"$ref":"#/components/schemas/RegisterRequest"}}}
+      responses:
+        "201":
+          description: "创建成功"
+          content: {"application/json":{"schema":{"$ref":"#/components/schemas/Registration"}}}
+        "400": {"$ref":"#/components/responses/Http400"}
+        "403": {"$ref":"#/components/responses/Http403"}
+        "409": {"$ref":"#/components/responses/Http409"}
+  "/api/v1/auth/login":
+    post:
+      operationId: "login"
+      summary: "登录并获取会话"
+      description: "保持获取 CSRF 令牌时的 Cookie。登录成功后再读取一次 CSRF 令牌用于写请求。"
+      security: [{"CsrfToken":[]}]
+      requestBody:
+        required: true
+        content: {"application/x-www-form-urlencoded":{"schema":{"$ref":"#/components/schemas/LoginForm"}}}
+      responses:
+        "204": {"description":"请求成功，响应无正文"}
+        "401": {"$ref":"#/components/responses/Http401"}
+        "403": {"$ref":"#/components/responses/Http403"}
+  "/api/v1/auth/me":
+    get:
+      operationId: "getMe"
+      summary: "获取当前登录账号"
+      security: [{"SessionCookie":[]}]
+      responses:
+        "200": {"description":"请求成功","content":{"application/json":{"schema":{"$ref":"#/components/schemas/Account"}}}}
+        "401": {"$ref":"#/components/responses/Http401"}
+  "/api/v1/auth/logout":
+    post:
+      operationId: "logout"
+      summary: "退出登录"
+      security: [{"SessionCookie":[],"CsrfToken":[]}]
+      responses:
+        "204": {"description":"请求成功，响应无正文"}
+        "401": {"$ref":"#/components/responses/Http401"}
+        "403": {"$ref":"#/components/responses/Http403"}
+  "/api/v1/interview-sessions":
+    post:
+      operationId: "startInterview"
+      summary: "创建问答会话"
+      security: [{"SessionCookie":[],"CsrfToken":[]}]
+      responses:
+        "201":
+          description: "创建成功"
+          content: {"application/json":{"schema":{"$ref":"#/components/schemas/InterviewSession"}}}
+          headers: {"Location":{"schema":{"type":"string","format":"uri-reference"},"description":"创建资源的地址"}}
+        "401": {"$ref":"#/components/responses/Http401"}
+        "403": {"$ref":"#/components/responses/Http403"}
+    get:
+      operationId: "listInterviews"
+      summary: "查询近期问答会话"
+      security: [{"SessionCookie":[]}]
+      responses:
+        "200":
+          description: "请求成功"
+          content:
+            "application/json": {"schema":{"type":"array","items":{"$ref":"#/components/schemas/InterviewSession"}}}
+        "401": {"$ref":"#/components/responses/Http401"}
+  "/api/v1/interview-sessions/{id}":
+    get:
+      operationId: "getInterview"
+      summary: "读取问答会话"
+      security: [{"SessionCookie":[]}]
+      parameters: [{"name":"id","in":"path","required":true,"schema":{"type":"string","format":"uuid"}}]
+      responses:
+        "200":
+          description: "请求成功"
+          content: {"application/json":{"schema":{"$ref":"#/components/schemas/InterviewSession"}}}
+        "401": {"$ref":"#/components/responses/Http401"}
+        "404": {"$ref":"#/components/responses/Http404"}
+  "/api/v1/interview-sessions/{id}/answers":
+    post:
+      operationId: "submitAnswer"
+      summary: "提交当前问题答案"
+      security: [{"SessionCookie":[],"CsrfToken":[]}]
+      parameters: [{"name":"id","in":"path","required":true,"schema":{"type":"string","format":"uuid"}}]
+      requestBody:
+        required: true
+        content: {"application/json":{"schema":{"$ref":"#/components/schemas/SubmitAnswerRequest"}}}
+      responses:
+        "200":
+          description: "请求成功"
+          content: {"application/json":{"schema":{"$ref":"#/components/schemas/InterviewSession"}}}
+        "400": {"$ref":"#/components/responses/Http400"}
+        "401": {"$ref":"#/components/responses/Http401"}
+        "403": {"$ref":"#/components/responses/Http403"}
+        "404": {"$ref":"#/components/responses/Http404"}
+        "409": {"$ref":"#/components/responses/Http409"}
+  "/api/v1/interview-sessions/{id}/draft":
+    get:
+      operationId: "getInterviewDraft"
+      summary: "从已完成问答读取草稿"
+      security: [{"SessionCookie":[]}]
+      parameters: [{"name":"id","in":"path","required":true,"schema":{"type":"string","format":"uuid"}}]
+      responses:
+        "200":
+          description: "请求成功"
+          content: {"application/json":{"schema":{"$ref":"#/components/schemas/ResumeDraft"}}}
+        "401": {"$ref":"#/components/responses/Http401"}
+        "404": {"$ref":"#/components/responses/Http404"}
+        "409": {"$ref":"#/components/responses/Http409"}
+  "/api/v1/career-profile":
+    get:
+      operationId: "getCareerProfile"
+      summary: "读取职业档案"
+      security: [{"SessionCookie":[]}]
+      responses:
+        "200": {"description":"请求成功","content":{"application/json":{"schema":{"$ref":"#/components/schemas/Profile"}}}}
+        "401": {"$ref":"#/components/responses/Http401"}
+    put:
+      operationId: "saveCareerProfile"
+      summary: "保存职业档案"
+      description: "创建时可省略 expectedVersion。更新时使用最近一次读取到的档案版本。"
+      security: [{"SessionCookie":[],"CsrfToken":[]}]
+      requestBody:
+        required: true
+        content: {"application/json":{"schema":{"$ref":"#/components/schemas/SaveProfileRequest"}}}
+      responses:
+        "200": {"description":"请求成功","content":{"application/json":{"schema":{"$ref":"#/components/schemas/Profile"}}}}
+        "400": {"$ref":"#/components/responses/Http400"}
+        "401": {"$ref":"#/components/responses/Http401"}
+        "403": {"$ref":"#/components/responses/Http403"}
+        "409": {"$ref":"#/components/responses/Http409"}
+  "/api/v1/career-profile/draft":
+    get:
+      operationId: "getCareerDraft"
+      summary: "从职业档案读取草稿"
+      security: [{"SessionCookie":[]}]
+      responses:
+        "200":
+          description: "请求成功"
+          content: {"application/json":{"schema":{"$ref":"#/components/schemas/ResumeDraft"}}}
+        "401": {"$ref":"#/components/responses/Http401"}
+        "404": {"$ref":"#/components/responses/Http404"}
+  "/api/v1/resume-generation/questions":
+    get:
+      operationId: "getGenerationQuestions"
+      summary: "获取简历生成题目列表"
+      security: [{"SessionCookie":[]}]
+      responses:
+        "200":
+          description: "请求成功"
+          content: {"application/json":{"schema":{"type":"array","items":{"$ref":"#/components/schemas/Question"}}}}
+        "401": {"$ref":"#/components/responses/Http401"}
+  "/api/v1/resume-generation/draft":
+    post:
+      operationId: "generateDraft"
+      summary: "根据已提交的答案生成简历草稿"
+      security: [{"SessionCookie":[],"CsrfToken":[]}]
+      requestBody:
+        required: true
+        content: {"application/json":{"schema":{"$ref":"#/components/schemas/GenerateDraftRequest"}}}
+      responses:
+        "200":
+          description: "请求成功"
+          content: {"application/json":{"schema":{"$ref":"#/components/schemas/ResumeDraft"}}}
+        "400": {"$ref":"#/components/responses/Http400"}
+        "401": {"$ref":"#/components/responses/Http401"}
+        "403": {"$ref":"#/components/responses/Http403"}
+  "/api/v1/resumes":
+    post:
+      operationId: "createResume"
+      summary: "新建空白简历"
+      security: [{"SessionCookie":[],"CsrfToken":[]}]
+      requestBody:
+        required: true
+        content: {"application/json":{"schema":{"$ref":"#/components/schemas/CreateResumeRequest"}}}
+      responses:
+        "201":
+          description: "创建成功"
+          content: {"application/json":{"schema":{"$ref":"#/components/schemas/Resume"}}}
+          headers: {"Location":{"schema":{"type":"string","format":"uri-reference"},"description":"创建资源的地址"}}
+        "400": {"$ref":"#/components/responses/Http400"}
+        "401": {"$ref":"#/components/responses/Http401"}
+        "403": {"$ref":"#/components/responses/Http403"}
+    get:
+      operationId: "listResumes"
+      summary: "分页查询自己的简历"
+      security: [{"SessionCookie":[]}]
+      parameters:
+        - {"name":"page","in":"query","schema":{"type":"integer","minimum":0,"default":0}}
+        - {"name":"size","in":"query","schema":{"type":"integer","minimum":1,"maximum":100,"default":20}}
+      responses:
+        "200":
+          description: "请求成功"
+          content: {"application/json":{"schema":{"$ref":"#/components/schemas/ResumePage"}}}
+        "400": {"$ref":"#/components/responses/Http400"}
+        "401": {"$ref":"#/components/responses/Http401"}
+  "/api/v1/resumes/from-career-profile":
+    post:
+      operationId: "createFromProfile"
+      summary: "从职业档案创建首个简历版本"
+      security: [{"SessionCookie":[],"CsrfToken":[]}]
+      requestBody:
+        required: true
+        content: {"application/json":{"schema":{"$ref":"#/components/schemas/CreateFromProfileRequest"}}}
+      responses:
+        "201":
+          description: "创建成功"
+          content: {"application/json":{"schema":{"$ref":"#/components/schemas/EditorContent"}}}
+          headers: {"Location":{"schema":{"type":"string","format":"uri-reference"},"description":"创建资源的地址"}}
+        "400": {"$ref":"#/components/responses/Http400"}
+        "401": {"$ref":"#/components/responses/Http401"}
+        "403": {"$ref":"#/components/responses/Http403"}
+        "404": {"$ref":"#/components/responses/Http404"}
+        "409": {"$ref":"#/components/responses/Http409"}
+  "/api/v1/resumes/{publicId}":
+    get:
+      operationId: "getResume"
+      summary: "读取简历信息"
+      security: [{"SessionCookie":[]}]
+      parameters: [{"name":"publicId","in":"path","required":true,"schema":{"type":"string","format":"uuid"}}]
+      responses:
+        "200": {"description":"请求成功","content":{"application/json":{"schema":{"$ref":"#/components/schemas/Resume"}}}}
+        "401": {"$ref":"#/components/responses/Http401"}
+        "404": {"$ref":"#/components/responses/Http404"}
+    patch:
+      operationId: "renameResume"
+      summary: "修改简历标题"
+      security: [{"SessionCookie":[],"CsrfToken":[]}]
+      parameters: [{"name":"publicId","in":"path","required":true,"schema":{"type":"string","format":"uuid"}}]
+      requestBody:
+        required: true
+        content: {"application/json":{"schema":{"$ref":"#/components/schemas/RenameResumeRequest"}}}
+      responses:
+        "200": {"description":"请求成功","content":{"application/json":{"schema":{"$ref":"#/components/schemas/Resume"}}}}
+        "400": {"$ref":"#/components/responses/Http400"}
+        "401": {"$ref":"#/components/responses/Http401"}
+        "403": {"$ref":"#/components/responses/Http403"}
+        "404": {"$ref":"#/components/responses/Http404"}
+        "409": {"$ref":"#/components/responses/Http409"}
+    delete:
+      operationId: "deleteResume"
+      summary: "软删除简历"
+      security: [{"SessionCookie":[],"CsrfToken":[]}]
+      parameters:
+        - {"name":"publicId","in":"path","required":true,"schema":{"type":"string","format":"uuid"}}
+        - {"name":"version","in":"query","required":true,"schema":{"type":"integer","minimum":0,"format":"int64"}}
+      responses:
+        "204": {"description":"请求成功，响应无正文"}
+        "400": {"$ref":"#/components/responses/Http400"}
+        "401": {"$ref":"#/components/responses/Http401"}
+        "403": {"$ref":"#/components/responses/Http403"}
+        "404": {"$ref":"#/components/responses/Http404"}
+        "409": {"$ref":"#/components/responses/Http409"}
+  "/api/v1/resumes/{publicId}/copy":
+    post:
+      operationId: "copyResume"
+      summary: "复制简历"
+      security: [{"SessionCookie":[],"CsrfToken":[]}]
+      parameters: [{"name":"publicId","in":"path","required":true,"schema":{"type":"string","format":"uuid"}}]
+      responses:
+        "201":
+          description: "创建成功"
+          content: {"application/json":{"schema":{"$ref":"#/components/schemas/Resume"}}}
+          headers: {"Location":{"schema":{"type":"string","format":"uri-reference"},"description":"创建资源的地址"}}
+        "401": {"$ref":"#/components/responses/Http401"}
+        "403": {"$ref":"#/components/responses/Http403"}
+        "404": {"$ref":"#/components/responses/Http404"}
+  "/api/v1/resumes/{publicId}/default":
+    put:
+      operationId: "setDefaultResume"
+      summary: "设置默认简历"
+      security: [{"SessionCookie":[],"CsrfToken":[]}]
+      parameters: [{"name":"publicId","in":"path","required":true,"schema":{"type":"string","format":"uuid"}}]
+      responses:
+        "200": {"description":"请求成功","content":{"application/json":{"schema":{"$ref":"#/components/schemas/Resume"}}}}
+        "401": {"$ref":"#/components/responses/Http401"}
+        "403": {"$ref":"#/components/responses/Http403"}
+        "404": {"$ref":"#/components/responses/Http404"}
+        "409": {"$ref":"#/components/responses/Http409"}
+  "/api/v1/resumes/{publicId}/archive":
+    put:
+      operationId: "archiveResume"
+      summary: "归档简历"
+      security: [{"SessionCookie":[],"CsrfToken":[]}]
+      parameters:
+        - {"name":"publicId","in":"path","required":true,"schema":{"type":"string","format":"uuid"}}
+        - {"name":"version","in":"query","required":true,"schema":{"type":"integer","minimum":0,"format":"int64"}}
+      responses:
+        "200": {"description":"请求成功","content":{"application/json":{"schema":{"$ref":"#/components/schemas/Resume"}}}}
+        "400": {"$ref":"#/components/responses/Http400"}
+        "401": {"$ref":"#/components/responses/Http401"}
+        "403": {"$ref":"#/components/responses/Http403"}
+        "404": {"$ref":"#/components/responses/Http404"}
+        "409": {"$ref":"#/components/responses/Http409"}
+  "/api/v1/resumes/{publicId}/activate":
+    put:
+      operationId: "activateResume"
+      summary: "激活简历"
+      security: [{"SessionCookie":[],"CsrfToken":[]}]
+      parameters:
+        - {"name":"publicId","in":"path","required":true,"schema":{"type":"string","format":"uuid"}}
+        - {"name":"version","in":"query","required":true,"schema":{"type":"integer","minimum":0,"format":"int64"}}
+      responses:
+        "200": {"description":"请求成功","content":{"application/json":{"schema":{"$ref":"#/components/schemas/Resume"}}}}
+        "400": {"$ref":"#/components/responses/Http400"}
+        "401": {"$ref":"#/components/responses/Http401"}
+        "403": {"$ref":"#/components/responses/Http403"}
+        "404": {"$ref":"#/components/responses/Http404"}
+        "409": {"$ref":"#/components/responses/Http409"}
+  "/api/v1/resumes/{publicId}/content":
+    get:
+      operationId: "getEditorContent"
+      summary: "读取当前编辑内容与锁版本"
+      security: [{"SessionCookie":[]}]
+      parameters: [{"name":"publicId","in":"path","required":true,"schema":{"type":"string","format":"uuid"}}]
+      responses:
+        "200":
+          description: "请求成功"
+          content: {"application/json":{"schema":{"$ref":"#/components/schemas/EditorContent"}}}
+        "401": {"$ref":"#/components/responses/Http401"}
+        "404": {"$ref":"#/components/responses/Http404"}
+  "/api/v1/resumes/{publicId}/versions":
+    get:
+      operationId: "listVersions"
+      summary: "分页读取简历版本"
+      security: [{"SessionCookie":[]}]
+      parameters:
+        - {"name":"publicId","in":"path","required":true,"schema":{"type":"string","format":"uuid"}}
+        - {"name":"page","in":"query","schema":{"type":"integer","minimum":0,"default":0}}
+        - {"name":"size","in":"query","schema":{"type":"integer","minimum":1,"maximum":100,"default":20}}
+      responses:
+        "200":
+          description: "请求成功"
+          content: {"application/json":{"schema":{"$ref":"#/components/schemas/VersionPage"}}}
+        "400": {"$ref":"#/components/responses/Http400"}
+        "401": {"$ref":"#/components/responses/Http401"}
+        "404": {"$ref":"#/components/responses/Http404"}
+    post:
+      operationId: "createVersion"
+      summary: "保存为新版本"
+      security: [{"SessionCookie":[],"CsrfToken":[]}]
+      parameters: [{"name":"publicId","in":"path","required":true,"schema":{"type":"string","format":"uuid"}}]
+      requestBody:
+        required: true
+        content: {"application/json":{"schema":{"$ref":"#/components/schemas/CreateVersionRequest"}}}
+      responses:
+        "201":
+          description: "创建成功"
+          content: {"application/json":{"schema":{"$ref":"#/components/schemas/VersionWriteResult"}}}
+          headers: {"Location":{"schema":{"type":"string","format":"uri-reference"},"description":"创建资源的地址"}}
+        "400": {"$ref":"#/components/responses/Http400"}
+        "401": {"$ref":"#/components/responses/Http401"}
+        "403": {"$ref":"#/components/responses/Http403"}
+        "404": {"$ref":"#/components/responses/Http404"}
+        "409": {"$ref":"#/components/responses/Http409"}
+  "/api/v1/resumes/{publicId}/versions/{versionNumber}":
+    get:
+      operationId: "getVersion"
+      summary: "读取指定版本"
+      security: [{"SessionCookie":[]}]
+      parameters:
+        - {"name":"publicId","in":"path","required":true,"schema":{"type":"string","format":"uuid"}}
+        - {"name":"versionNumber","in":"path","required":true,"schema":{"type":"integer","minimum":1}}
+      responses:
+        "200":
+          description: "请求成功"
+          content: {"application/json":{"schema":{"$ref":"#/components/schemas/ResumeVersion"}}}
+        "400": {"$ref":"#/components/responses/Http400"}
+        "401": {"$ref":"#/components/responses/Http401"}
+        "404": {"$ref":"#/components/responses/Http404"}
+  "/api/v1/resumes/{publicId}/versions/{versionNumber}/restore":
+    post:
+      operationId: "restoreVersion"
+      summary: "将旧版本内容恢复为新版本"
+      security: [{"SessionCookie":[],"CsrfToken":[]}]
+      parameters:
+        - {"name":"publicId","in":"path","required":true,"schema":{"type":"string","format":"uuid"}}
+        - {"name":"versionNumber","in":"path","required":true,"schema":{"type":"integer","minimum":1}}
+      requestBody:
+        required: true
+        content: {"application/json":{"schema":{"$ref":"#/components/schemas/RestoreVersionRequest"}}}
+      responses:
+        "201":
+          description: "创建成功"
+          content: {"application/json":{"schema":{"$ref":"#/components/schemas/VersionWriteResult"}}}
+          headers: {"Location":{"schema":{"type":"string","format":"uri-reference"},"description":"创建资源的地址"}}
+        "400": {"$ref":"#/components/responses/Http400"}
+        "401": {"$ref":"#/components/responses/Http401"}
+        "403": {"$ref":"#/components/responses/Http403"}
+        "404": {"$ref":"#/components/responses/Http404"}
+        "409": {"$ref":"#/components/responses/Http409"}
+  "/api/v1/resumes/preview":
+    post:
+      operationId: "previewResumeDraft"
+      summary: "预览编辑器中的草稿"
+      security: [{"SessionCookie":[],"CsrfToken":[]}]
+      requestBody: {"required":true,"content":{"application/json":{"schema":{"$ref":"#/components/schemas/ResumeDraft"}}}}
+      responses:
+        "200": {"description":"请求成功","content":{"text/html":{"schema":{"type":"string"}}}}
+        "400": {"$ref":"#/components/responses/Http400"}
+        "401": {"$ref":"#/components/responses/Http401"}
+        "403": {"$ref":"#/components/responses/Http403"}
+  "/api/v1/resumes/{publicId}/versions/{versionNumber}/preview":
+    get:
+      operationId: "previewResumeVersion"
+      summary: "预览保存过的版本"
+      security: [{"SessionCookie":[]}]
+      parameters:
+        - {"name":"publicId","in":"path","required":true,"schema":{"type":"string","format":"uuid"}}
+        - {"name":"versionNumber","in":"path","required":true,"schema":{"type":"integer","minimum":1}}
+      responses:
+        "200": {"description":"请求成功","content":{"text/html":{"schema":{"type":"string"}}}}
+        "400": {"$ref":"#/components/responses/Http400"}
+        "401": {"$ref":"#/components/responses/Http401"}
+        "404": {"$ref":"#/components/responses/Http404"}
+  "/api/v1/resumes/{publicId}/versions/{versionNumber}/pdf":
+    get:
+      operationId: "downloadPdf"
+      summary: "按版本下载 PDF"
+      security: [{"SessionCookie":[]}]
+      parameters:
+        - {"name":"publicId","in":"path","required":true,"schema":{"type":"string","format":"uuid"}}
+        - {"name":"versionNumber","in":"path","required":true,"schema":{"type":"integer","minimum":1}}
+      responses:
+        "200": {"description":"请求成功","content":{"application/pdf":{"schema":{"type":"string","format":"binary"}}}}
+        "400": {"$ref":"#/components/responses/Http400"}
+        "401": {"$ref":"#/components/responses/Http401"}
+        "404": {"$ref":"#/components/responses/Http404"}
+  "/api/v1/resume-review":
+    post:
+      operationId: "reviewResume"
+      summary: "检查简历草稿并定位缺项"
+      security: [{"SessionCookie":[],"CsrfToken":[]}]
+      requestBody: {"required":true,"content":{"application/json":{"schema":{"$ref":"#/components/schemas/ResumeDraft"}}}}
+      responses:
+        "200": {"description":"请求成功","content":{"application/json":{"schema":{"$ref":"#/components/schemas/Review"}}}}
+        "400": {"$ref":"#/components/responses/Http400"}
+        "401": {"$ref":"#/components/responses/Http401"}
+        "403": {"$ref":"#/components/responses/Http403"}
+  "/api/v1/resumes/{publicId}/regenerate-highlights":
+    post:
+      operationId: "regenerateHighlights"
+      summary: "生成项目或工作经历的亮点预览"
+      description: "返回完整草稿和修改前后的亮点。采用时将 content 和 lockVersion 交给版本保存接口。"
+      security: [{"SessionCookie":[],"CsrfToken":[]}]
+      parameters: [{"name":"publicId","in":"path","required":true,"schema":{"type":"string","format":"uuid"}}]
+      requestBody:
+        required: true
+        content: {"application/json":{"schema":{"$ref":"#/components/schemas/RegenerateHighlightsRequest"}}}
+      responses:
+        "200":
+          description: "请求成功"
+          content: {"application/json":{"schema":{"$ref":"#/components/schemas/HighlightPreview"}}}
+        "400": {"$ref":"#/components/responses/Http400"}
+        "401": {"$ref":"#/components/responses/Http401"}
+        "403": {"$ref":"#/components/responses/Http403"}
+        "404": {"$ref":"#/components/responses/Http404"}
+        "409": {"$ref":"#/components/responses/Http409"}
+  "/api/v1/project-analyses":
+    post:
+      operationId: "createProjectAnalysis"
+      summary: "解析文字或 README 中的项目事实"
+      security: [{"SessionCookie":[],"CsrfToken":[]}]
+      requestBody:
+        required: true
+        content: {"application/json":{"schema":{"$ref":"#/components/schemas/CreateProjectRequest"}}}
+      responses:
+        "201":
+          description: "创建成功"
+          content: {"application/json":{"schema":{"$ref":"#/components/schemas/ProjectAnalysis"}}}
+          headers: {"Location":{"schema":{"type":"string","format":"uri-reference"},"description":"创建资源的地址"}}
+        "400": {"$ref":"#/components/responses/Http400"}
+        "401": {"$ref":"#/components/responses/Http401"}
+        "403": {"$ref":"#/components/responses/Http403"}
+  "/api/v1/project-analyses/{id}":
+    get:
+      operationId: "getProjectAnalysis"
+      summary: "读取项目事实与出处"
+      security: [{"SessionCookie":[]}]
+      parameters: [{"name":"id","in":"path","required":true,"schema":{"type":"string","format":"uuid"}}]
+      responses:
+        "200":
+          description: "请求成功"
+          content: {"application/json":{"schema":{"$ref":"#/components/schemas/ProjectAnalysis"}}}
+        "401": {"$ref":"#/components/responses/Http401"}
+        "404": {"$ref":"#/components/responses/Http404"}
+  "/api/v1/project-analyses/{id}/confirmation":
+    put:
+      operationId: "confirmProjectAnalysis"
+      summary: "确认选定的事实行"
+      security: [{"SessionCookie":[],"CsrfToken":[]}]
+      parameters: [{"name":"id","in":"path","required":true,"schema":{"type":"string","format":"uuid"}}]
+      requestBody:
+        required: true
+        content: {"application/json":{"schema":{"$ref":"#/components/schemas/ConfirmProjectRequest"}}}
+      responses:
+        "200":
+          description: "请求成功"
+          content: {"application/json":{"schema":{"$ref":"#/components/schemas/ProjectAnalysis"}}}
+        "400": {"$ref":"#/components/responses/Http400"}
+        "401": {"$ref":"#/components/responses/Http401"}
+        "403": {"$ref":"#/components/responses/Http403"}
+        "404": {"$ref":"#/components/responses/Http404"}
+        "409": {"$ref":"#/components/responses/Http409"}
+  "/api/v1/project-analyses/{id}/introduction":
+    get:
+      operationId: "getProjectIntroduction"
+      summary: "生成已确认事实的项目介绍"
+      security: [{"SessionCookie":[]}]
+      parameters: [{"name":"id","in":"path","required":true,"schema":{"type":"string","format":"uuid"}}]
+      responses:
+        "200":
+          description: "请求成功"
+          content:
+            "application/json": {"schema":{"type":"object","required":["text"],"properties":{"text":{"type":"string"}}}}
+        "401": {"$ref":"#/components/responses/Http401"}
+        "404": {"$ref":"#/components/responses/Http404"}
+        "409": {"$ref":"#/components/responses/Http409"}
+  "/api/v1/project-analyses/{id}/interview-script":
+    post:
+      operationId: "generateProjectScript"
+      summary: "生成并保存项目面试讲稿"
+      security: [{"SessionCookie":[],"CsrfToken":[]}]
+      parameters: [{"name":"id","in":"path","required":true,"schema":{"type":"string","format":"uuid"}}]
+      requestBody:
+        required: true
+        content: {"application/json":{"schema":{"$ref":"#/components/schemas/InterviewScriptRequest"}}}
+      responses:
+        "200":
+          description: "请求成功"
+          content: {"application/json":{"schema":{"$ref":"#/components/schemas/ProjectScript"}}}
+        "400": {"$ref":"#/components/responses/Http400"}
+        "401": {"$ref":"#/components/responses/Http401"}
+        "403": {"$ref":"#/components/responses/Http403"}
+        "404": {"$ref":"#/components/responses/Http404"}
+        "409": {"$ref":"#/components/responses/Http409"}
+  "/api/v1/project-analyses/{id}/interview-scripts":
+    get:
+      operationId: "listProjectScripts"
+      summary: "分页查看项目讲稿历史"
+      security: [{"SessionCookie":[]}]
+      parameters:
+        - {"name":"id","in":"path","required":true,"schema":{"type":"string","format":"uuid"}}
+        - {"name":"page","in":"query","schema":{"type":"integer","minimum":0,"default":0}}
+        - {"name":"size","in":"query","schema":{"type":"integer","minimum":1,"maximum":100,"default":10}}
+      responses:
+        "200":
+          description: "请求成功"
+          content: {"application/json":{"schema":{"$ref":"#/components/schemas/ProjectScriptPage"}}}
+        "400": {"$ref":"#/components/responses/Http400"}
+        "401": {"$ref":"#/components/responses/Http401"}
+        "404": {"$ref":"#/components/responses/Http404"}
+  "/api/v1/project-analyses/{id}/interview-scripts/{generationId}":
+    get:
+      operationId: "getProjectScript"
+      summary: "读取某次讲稿和事实快照"
+      security: [{"SessionCookie":[]}]
+      parameters:
+        - {"name":"id","in":"path","required":true,"schema":{"type":"string","format":"uuid"}}
+        - {"name":"generationId","in":"path","required":true,"schema":{"type":"string","format":"uuid"}}
+      responses:
+        "200":
+          description: "请求成功"
+          content: {"application/json":{"schema":{"$ref":"#/components/schemas/ProjectScript"}}}
+        "401": {"$ref":"#/components/responses/Http401"}
+        "404": {"$ref":"#/components/responses/Http404"}
+components:
+  securitySchemes:
+    SessionCookie: {"type":"apiKey","in":"cookie","name":"JSESSIONID","description":"由服务端创建并由 HTTP 客户端保存的会话 Cookie。"}
+    CsrfToken:
+      type: "apiKey"
+      in: "header"
+      name: "X-CSRF-TOKEN"
+      description: "通过 GET /api/v1/auth/csrf 获取，登录后重新读取。"
+  schemas:
+    Health: {"type":"object","required":["status"],"properties":{"status":{"type":"string"}}}
+    Csrf:
+      type: "object"
+      required: ["headerName","parameterName","token"]
+      properties:
+        headerName: {"type":"string","examples":["X-CSRF-TOKEN"]}
+        parameterName: {"type":"string"}
+        token: {"type":"string"}
+    Account:
+      type: "object"
+      required: ["id","email"]
+      properties: {"id":{"type":"integer","minimum":1,"format":"int64"},"email":{"type":"string","format":"email"}}
+    Registration:
+      type: "object"
+      required: ["id","email","createdAt"]
+      properties:
+        id: {"type":"integer","minimum":1,"format":"int64"}
+        email: {"type":"string","format":"email"}
+        createdAt: {"type":"string","format":"date-time"}
+    RegisterRequest:
+      type: "object"
+      required: ["email","password"]
+      properties:
+        email: {"type":"string","minLength":1,"maxLength":254}
+        password: {"type":"string","minLength":15,"maxLength":128}
+    LoginForm:
+      type: "object"
+      required: ["email","password"]
+      properties: {"email":{"type":"string"},"password":{"type":"string"}}
+    ResumeDraft:
+      type: "object"
+      required: ["content"]
+      properties: {"content":{"$ref":"#/components/schemas/ResumeContent"}}
+    ResumeContent:
+      type: "object"
+      additionalProperties: true
+      description: "当前简历文档。常用字段为 schemaVersion、basics、education、experiences、projects 和 skills。已有版本也可包含扩展字段。"
+    CareerContent:
+      type: "object"
+      required: ["schemaVersion","basics","education","experiences","projects","skills"]
+      properties:
+        schemaVersion: {"type":"integer","const":1}
+        basics: {"type":"object","additionalProperties":true}
+        education: {"type":"array","items":{"type":"object","additionalProperties":true}}
+        experiences: {"type":"array","items":{"type":"object","additionalProperties":true}}
+        projects: {"type":"array","items":{"type":"object","additionalProperties":true}}
+        skills: {"type":"array","items":{"type":"string"}}
+    Profile:
+      type: "object"
+      required: ["exists","content"]
+      properties:
+        exists: {"type":"boolean"}
+        version: {"type":"integer","minimum":0,"format":"int64"}
+        content: {"$ref":"#/components/schemas/CareerContent"}
+        updatedAt: {"type":"string","format":"date-time"}
+    SaveProfileRequest:
+      type: "object"
+      required: ["content"]
+      properties:
+        expectedVersion: {"anyOf":[{"type":"integer","minimum":0,"format":"int64"},{"type":"null"}]}
+        content: {"$ref":"#/components/schemas/CareerContent"}
+    Question:
+      type: "object"
+      required: ["id","prompt","type","required"]
+      properties:
+        id: {"type":"string"}
+        prompt: {"type":"string"}
+        type: {"type":"string","enum":["TEXT","EMAIL","TEXTAREA"]}
+        required: {"type":"boolean"}
+    InterviewSession:
+      type: "object"
+      required: ["id","questionnaireVersion","status","answeredQuestions","totalQuestions","updatedAt"]
+      properties:
+        id: {"type":"string","format":"uuid"}
+        questionnaireVersion: {"type":"integer","minimum":1}
+        status: {"type":"string","enum":["IN_PROGRESS","COMPLETED"]}
+        answeredQuestions: {"type":"integer","minimum":0}
+        totalQuestions: {"type":"integer","minimum":0}
+        nextQuestion: {"$ref":"#/components/schemas/Question"}
+        updatedAt: {"type":"string","format":"date-time"}
+    SubmitAnswerRequest:
+      type: "object"
+      required: ["questionId"]
+      properties:
+        questionId: {"type":"string","minLength":1,"maxLength":64}
+        answer: {"anyOf":[{"type":"string","maxLength":4000},{"type":"null"}]}
+    GenerateDraftRequest:
+      type: "object"
+      required: ["answers"]
+      properties:
+        answers:
+          type: "object"
+          required: ["fullName"]
+          properties:
+            fullName: {"type":"string","minLength":1}
+            email: {"type":"string"}
+            phone: {"type":"string"}
+            summary: {"type":"string"}
+            school: {"type":"string"}
+            major: {"type":"string"}
+            company: {"type":"string"}
+            jobRole: {"type":"string"}
+            jobHighlights: {"type":"string"}
+            projectName: {"type":"string"}
+            projectRole: {"type":"string"}
+            projectHighlights: {"type":"string"}
+            skills: {"type":"string"}
+          additionalProperties: true
+    Resume:
+      type: "object"
+      required: ["publicId","title","status","defaultResume","version","createdAt","updatedAt"]
+      properties:
+        publicId: {"type":"string","format":"uuid"}
+        title: {"type":"string"}
+        status: {"type":"string","enum":["DRAFT","ACTIVE","ARCHIVED"]}
+        defaultResume: {"type":"boolean"}
+        version: {"type":"integer","minimum":0,"format":"int64"}
+        lastEditedAt: {"type":"string","format":"date-time"}
+        createdAt: {"type":"string","format":"date-time"}
+        updatedAt: {"type":"string","format":"date-time"}
+    CreateResumeRequest: {"type":"object","properties":{"title":{"anyOf":[{"type":"string","maxLength":120},{"type":"null"}]}}}
+    CreateFromProfileRequest:
+      type: "object"
+      required: ["expectedProfileVersion"]
+      properties:
+        title: {"anyOf":[{"type":"string","maxLength":120},{"type":"null"}]}
+        expectedProfileVersion: {"type":"integer","minimum":0,"format":"int64"}
+    RenameResumeRequest:
+      type: "object"
+      required: ["title","version"]
+      properties:
+        title: {"type":"string","minLength":1,"maxLength":120}
+        version: {"type":"integer","minimum":0,"format":"int64"}
+    EditorContent:
+      type: "object"
+      required: ["publicId","lockVersion","contentVersion","content"]
+      properties:
+        publicId: {"type":"string","format":"uuid"}
+        lockVersion: {"type":"integer","minimum":0,"format":"int64"}
+        contentVersion: {"type":"integer","minimum":0}
+        content: {"$ref":"#/components/schemas/ResumeContent"}
+    CreateVersionRequest:
+      type: "object"
+      required: ["content","expectedLockVersion"]
+      properties:
+        content: {"$ref":"#/components/schemas/ResumeContent"}
+        expectedLockVersion: {"type":"integer","minimum":0,"format":"int64"}
+        changeSummary: {"anyOf":[{"type":"string","maxLength":255},{"type":"null"}]}
+    RestoreVersionRequest:
+      type: "object"
+      required: ["expectedLockVersion"]
+      properties: {"expectedLockVersion":{"type":"integer","minimum":0,"format":"int64"}}
+    VersionSummary:
+      type: "object"
+      required: ["versionNumber","createdAt"]
+      properties:
+        versionNumber: {"type":"integer","minimum":1}
+        changeSummary: {"type":"string"}
+        createdAt: {"type":"string","format":"date-time"}
+    ResumeVersion:
+      type: "object"
+      required: ["versionNumber","content","createdAt"]
+      properties:
+        versionNumber: {"type":"integer","minimum":1}
+        content: {"$ref":"#/components/schemas/ResumeContent"}
+        changeSummary: {"type":"string"}
+        createdAt: {"type":"string","format":"date-time"}
+    VersionWriteResult:
+      type: "object"
+      required: ["versionNumber","content","createAt","lockVersion"]
+      properties:
+        versionNumber: {"type":"integer","minimum":1}
+        content: {"$ref":"#/components/schemas/ResumeContent"}
+        changeSummary: {"type":"string"}
+        createAt: {"type":"string","format":"date-time"}
+        lockVersion: {"type":"integer","minimum":0,"format":"int64"}
+    ResumePage:
+      type: "object"
+      required: ["items","page","size","totalElements","totalPages","first","last"]
+      properties:
+        items: {"type":"array","items":{"$ref":"#/components/schemas/Resume"}}
+        page: {"type":"integer","minimum":0}
+        size: {"type":"integer","minimum":1}
+        totalElements: {"type":"integer","minimum":0,"format":"int64"}
+        totalPages: {"type":"integer","minimum":0}
+        first: {"type":"boolean"}
+        last: {"type":"boolean"}
+    VersionPage:
+      type: "object"
+      required: ["items","page","size","totalElements","totalPages","first","last"]
+      properties:
+        items: {"type":"array","items":{"$ref":"#/components/schemas/VersionSummary"}}
+        page: {"type":"integer","minimum":0}
+        size: {"type":"integer","minimum":1}
+        totalElements: {"type":"integer","minimum":0,"format":"int64"}
+        totalPages: {"type":"integer","minimum":0}
+        first: {"type":"boolean"}
+        last: {"type":"boolean"}
+    ReviewIssue:
+      type: "object"
+      required: ["code","field","severity","message"]
+      properties:
+        code: {"type":"string"}
+        field: {"type":"string"}
+        severity: {"type":"string","enum":["WARNING","SUGGESTION"]}
+        message: {"type":"string"}
+    Review:
+      type: "object"
+      required: ["issues"]
+      properties: {"issues":{"type":"array","items":{"$ref":"#/components/schemas/ReviewIssue"}}}
+    HighlightFact:
+      type: "object"
+      required: ["action"]
+      properties: {"action":{"type":"string","minLength":1},"result":{"anyOf":[{"type":"string"},{"type":"null"}]}}
+    RegenerateHighlightsRequest:
+      type: "object"
+      required: ["content","expectedLockVersion","section","index","facts"]
+      properties:
+        content: {"$ref":"#/components/schemas/ResumeContent"}
+        expectedLockVersion: {"type":"integer","minimum":0,"format":"int64"}
+        section: {"type":"string","enum":["PROJECTS","EXPERIENCES"]}
+        index: {"type":"integer","minimum":0}
+        facts: {"type":"array","items":{"$ref":"#/components/schemas/HighlightFact"},"minItems":1}
+    HighlightPreview:
+      type: "object"
+      required: ["field","lockVersion","beforeHighlights","afterHighlights","content","review"]
+      properties:
+        field: {"type":"string"}
+        lockVersion: {"type":"integer","minimum":0,"format":"int64"}
+        beforeHighlights: {}
+        afterHighlights: {"type":"array","items":{"type":"string"}}
+        content: {"$ref":"#/components/schemas/ResumeContent"}
+        review: {"$ref":"#/components/schemas/Review"}
+    ProjectFact:
+      type: "object"
+      required: ["field","text","lineNumber","quote"]
+      properties:
+        field: {"type":"string","enum":["BACKGROUND","RESPONSIBILITY","TECH_STACK","CHALLENGE","RESULT"]}
+        text: {"type":"string"}
+        lineNumber: {"type":"integer","minimum":1}
+        quote: {"type":"string"}
+    ProjectAnalysis:
+      type: "object"
+      required: ["id","title","sourceText","version","candidates","confirmedLines","missingQuestions"]
+      properties:
+        id: {"type":"string","format":"uuid"}
+        title: {"type":"string"}
+        sourceText: {"type":"string"}
+        version: {"type":"integer","minimum":0,"format":"int64"}
+        candidates: {"type":"array","items":{"$ref":"#/components/schemas/ProjectFact"}}
+        confirmedLines: {"type":"array","items":{"type":"integer","minimum":1}}
+        missingQuestions: {"type":"array","items":{"type":"string"}}
+    CreateProjectRequest:
+      type: "object"
+      required: ["title","sourceText"]
+      properties:
+        title: {"type":"string","minLength":1,"maxLength":120}
+        sourceText: {"type":"string","minLength":1,"maxLength":15000}
+    ConfirmProjectRequest:
+      type: "object"
+      required: ["expectedVersion","confirmedLines"]
+      properties:
+        expectedVersion: {"type":"integer","minimum":0,"format":"int64"}
+        confirmedLines: {"type":"array","items":{"type":"integer","minimum":1},"minItems":1}
+    InterviewScriptRequest:
+      type: "object"
+      required: ["targetRole"]
+      properties: {"targetRole":{"type":"string","minLength":1,"maxLength":80}}
+    InputSnapshot:
+      type: "object"
+      required: ["projectTitle","analysisVersion","confirmedFacts"]
+      properties:
+        projectTitle: {"type":"string"}
+        analysisVersion: {"type":"integer","minimum":0,"format":"int64"}
+        confirmedFacts: {"type":"array","items":{"$ref":"#/components/schemas/ProjectFact"}}
+    ProjectScript:
+      type: "object"
+      required:
+        - "id"
+        - "targetRole"
+        - "promptVersion"
+        - "createdAt"
+        - "mode"
+        - "analysisVersion"
+        - "usedLines"
+        - "text"
+        - "inputSnapshot"
+      properties:
+        id: {"type":"string","format":"uuid"}
+        targetRole: {"type":"string"}
+        promptVersion: {"type":"string"}
+        createdAt: {"type":"string","format":"date-time"}
+        mode: {"type":"string","enum":["AI","TEMPLATE","TEMPLATE_FALLBACK"]}
+        analysisVersion: {"type":"integer","minimum":0,"format":"int64"}
+        usedLines: {"type":"array","items":{"type":"integer","minimum":1}}
+        text: {"type":"string"}
+        inputSnapshot: {"$ref":"#/components/schemas/InputSnapshot"}
+    ProjectScriptPage:
+      type: "object"
+      required: ["items","page","size","totalElements","totalPages","first","last"]
+      properties:
+        items: {"type":"array","items":{"$ref":"#/components/schemas/ProjectScript"}}
+        page: {"type":"integer","minimum":0}
+        size: {"type":"integer","minimum":1}
+        totalElements: {"type":"integer","minimum":0,"format":"int64"}
+        totalPages: {"type":"integer","minimum":0}
+        first: {"type":"boolean"}
+        last: {"type":"boolean"}
+    Error:
+      type: "object"
+      properties:
+        status: {"type":"integer"}
+        code: {"type":"string"}
+        message: {"type":"string"}
+        detail: {"type":"string"}
+        title: {"type":"string"}
+        path: {"type":"string"}
+  responses:
+    Http503: {"description":"服务不可用"}
+    Http400:
+      description: "请求字段或参数有误"
+      content:
+        "application/json": {"schema":{"$ref":"#/components/schemas/Error"}}
+        "application/problem+json": {"schema":{"$ref":"#/components/schemas/Error"}}
+    Http403:
+      description: "CSRF 令牌缺失或无效"
+      content:
+        "application/json": {"schema":{"$ref":"#/components/schemas/Error"}}
+        "application/problem+json": {"schema":{"$ref":"#/components/schemas/Error"}}
+    Http409:
+      description: "当前状态或版本存在冲突"
+      content:
+        "application/json": {"schema":{"$ref":"#/components/schemas/Error"}}
+        "application/problem+json": {"schema":{"$ref":"#/components/schemas/Error"}}
+    Http401:
+      description: "需要登录或凭证无效"
+      content:
+        "application/json": {"schema":{"$ref":"#/components/schemas/Error"}}
+        "application/problem+json": {"schema":{"$ref":"#/components/schemas/Error"}}
+    Http404:
+      description: "资源不存在或不属于当前账号"
+      content:
+        "application/json": {"schema":{"$ref":"#/components/schemas/Error"}}
+        "application/problem+json": {"schema":{"$ref":"#/components/schemas/Error"}}

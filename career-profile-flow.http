@@ -1,0 +1,55 @@
+@profileUrl = http://localhost:8080/api/v1/career-profile
+
+### 1. 读取当前档案和版本
+GET {{profileUrl}}
+
+> {%
+    client.assert(response.status === 200, "读取档案应返回 200");
+    client.global.set("profileExpectedVersion", JSON.stringify(response.body.version ?? null));
+%}
+
+### 2. 保存确认过的职业信息
+PUT {{profileUrl}}
+Content-Type: application/json
+X-CSRF-TOKEN: {{authCsrfToken}}
+
+{
+  "expectedVersion": {{profileExpectedVersion}},
+  "content": {
+    "schemaVersion": 1,
+    "basics": {
+      "fullName": "张三",
+      "email": "zhangsan@example.com",
+      "summary": "求职方向为 Java 后端开发。"
+    },
+    "education": [
+      { "school": "示例大学", "major": "软件工程" }
+    ],
+    "experiences": [],
+    "projects": [
+      {
+        "name": "ResumeForge",
+        "role": "后端开发",
+        "highlights": ["实现简历版本管理", "支持 PDF 导出"]
+      }
+    ],
+    "skills": ["Java", "Spring Boot", "MySQL"]
+  }
+}
+
+> {%
+    client.assert(response.status === 200, "保存档案应返回 200");
+    client.assert(response.body.exists === true, "档案应已存在");
+    client.assert(Number.isInteger(response.body.version), "应返回档案锁版本");
+%}
+
+### 3. 从职业档案生成简历草稿
+GET {{profileUrl}}/draft
+
+> {%
+    client.assert(response.status === 200, "生成草稿应返回 200");
+    const content = response.body.content;
+    client.assert(content.basics.fullName === "张三", "应读到档案里的姓名");
+    client.assert(content.projects[0].highlights.length === 2, "应保留两条项目成果");
+    client.assert(content.skills.length === 3, "应保留三项技能");
+%}

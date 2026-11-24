@@ -1,0 +1,168 @@
+@interviewBaseUrl = http://localhost:8080/api/v1/interview-sessions
+
+### 1. 创建会话
+POST {{interviewBaseUrl}}
+X-CSRF-TOKEN: {{authCsrfToken}}
+
+> {%
+    client.assert(response.status === 201, "创建会话应返回 201");
+    client.assert(response.body.nextQuestion.id === "fullName", "第一题应为姓名");
+    client.global.set("interviewDemoId", response.body.id);
+%}
+
+### 2. 提交第一题
+POST {{interviewBaseUrl}}/{{interviewDemoId}}/answers
+Content-Type: application/json
+X-CSRF-TOKEN: {{authCsrfToken}}
+
+{
+  "questionId": "fullName",
+  "answer": "张三"
+}
+
+> {%
+    client.assert(response.status === 200, "提交姓名应返回 200");
+    client.assert(response.body.nextQuestion.id === "email", "下一题应为邮箱");
+%}
+
+### 3. 重新打开会话，验证能从邮箱题继续
+GET {{interviewBaseUrl}}/{{interviewDemoId}}
+
+> {%
+    client.assert(response.status === 200, "读取会话应返回 200");
+    client.assert(response.body.answeredQuestions === 1, "应已处理 1 道题");
+    client.assert(response.body.nextQuestion.id === "email", "续答应从邮箱题开始");
+%}
+
+### 4. 按顺序提交剩余答案
+< {%
+    const answers = [
+        { questionId: "email", answer: "zhangsan@example.com" },
+        { questionId: "phone", answer: null },
+        { questionId: "summary", answer: "求职方向为 Java 后端开发。" },
+        { questionId: "school", answer: "示例大学" },
+        { questionId: "major", answer: "软件工程" },
+        { questionId: "company", answer: null },
+        { questionId: "projectName", answer: "ResumeForge 简历平台" },
+        { questionId: "projectRole", answer: "后端开发" },
+        { questionId: "projectHighlights", answer: "实现简历版本管理\n支持 PDF 导出" },
+        { questionId: "skills", answer: "Java\nSpring Boot\nMySQL" }
+    ];
+    request.variables.set("interviewDemoAnswers", answers.map(answer => JSON.stringify(answer)));
+%}
+POST {{interviewBaseUrl}}/{{interviewDemoId}}/answers
+Content-Type: application/json
+X-CSRF-TOKEN: {{authCsrfToken}}
+
+{{interviewDemoAnswers}}
+
+> {%
+    const index = request.iteration();
+    client.assert(response.status === 200, "第 " + (index + 1) + " 条续答应返回 200");
+    client.assert(response.body.answeredQuestions === index + 2, "每次提交应推进一道题");
+
+    if (index === 5) {
+        client.assert(
+            response.body.nextQuestion.id === "projectName",
+            "跳过公司名称后应直接进入项目题"
+        );
+    }
+
+    if (index === 9) {
+        client.assert(response.body.status === "COMPLETED", "技能题提交后应完成问答");
+        client.assert(response.body.totalQuestions === 11, "跳过公司分支后应剩 11 道适用题");
+    }
+%}
+
+### 5. 获取草稿
+GET {{interviewBaseUrl}}/{{interviewDemoId}}/draft
+
+> {%
+    client.assert(response.status === 200, "获取草稿应返回 200");
+    const content = response.body.content;
+    client.assert(content.basics.fullName === "张三", "草稿应包含姓名");
+    client.assert(content.experiences.length === 0, "跳过公司后，工作经历应为空");
+    client.assert(content.projects[0].highlights.length === 2, "应生成两条项目成果");
+    client.assert(content.skills.length === 3, "应生成三项技能");
+%}
+
+### 6. 确认会话能从列表中找回
+GET {{interviewBaseUrl}}
+
+> {%
+    client.assert(response.status === 200, "会话列表应返回 200");
+    const session = response.body.find(item => item.id === client.global.get("interviewDemoId"));
+    client.assert(session && session.status === "COMPLETED", "列表中应能找到已完成的会话");
+%}
+
+
+### 7. 读取当前职业档案的版本
+GET http://localhost:8080/api/v1/career-profile
+
+> {%
+    client.assert(response.status === 200, "读取职业档案应返回 200");
+    client.global.set("flowOldProfileVersion", JSON.stringify(response.body.version ?? null));
+%}
+
+### 8. 从已完成的问答中取得草稿，模拟用户确认前修改简介
+GET {{interviewBaseUrl}}/{{interviewDemoId}}/draft
+
+> {%
+    client.assert(response.status === 200, "读取问答草稿应返回 200");
+    const content = response.body.content;
+    client.assert(content.basics.fullName === "张三", "草稿应带上问答姓名");
+    content.basics.summary = "确认后的求职方向为 Java 后端开发。";
+    client.global.set("flowConfirmedContent", JSON.stringify(content));
+%}
+
+### 9. 保存确认后的职业档案
+PUT http://localhost:8080/api/v1/career-profile
+Content-Type: application/json
+X-CSRF-TOKEN: {{authCsrfToken}}
+
+{
+  "expectedVersion": {{flowOldProfileVersion}},
+  "content": {{flowConfirmedContent}}
+}
+
+> {%
+    client.assert(response.status === 200, "保存档案应返回 200");
+    client.assert(response.body.exists, "职业档案应已存在");
+    client.assert(Number.isInteger(response.body.version), "应返回档案版本");
+    client.global.set("flowSavedProfileVersion", String(response.body.version));
+%}
+
+### 10. 从确认后的档案创建简历
+POST http://localhost:8080/api/v1/resumes/from-career-profile
+Content-Type: application/json
+X-CSRF-TOKEN: {{authCsrfToken}}
+
+{
+  "title": "问答生成的 Java 后端简历",
+  "expectedProfileVersion": {{flowSavedProfileVersion}}
+}
+
+> {%
+    client.assert(response.status === 201, "创建简历应返回 201");
+    client.assert(response.body.publicId, "应返回新简历 ID");
+    client.assert(response.body.contentVersion === 1, "应同时创建第 1 个内容版本");
+    client.assert(Number.isInteger(response.body.lockVersion), "应返回简历锁版本");
+    client.global.set("flowCreatedResumeId", response.body.publicId);
+%}
+
+### 11. 通过编辑器接口读回第 1 个版本
+GET http://localhost:8080/api/v1/resumes/{{flowCreatedResumeId}}/content
+
+> {%
+    client.test("问答、档案确认和首个简历版本已串通", function () {
+        client.assert(response.status === 200, "读取正式简历应返回 200");
+        client.assert(response.body.contentVersion === 1, "应读到第 1 个版本");
+        const content = response.body.content;
+        client.assert(content.basics.fullName === "张三", "应保留问答中的姓名");
+        client.assert(
+            content.basics.summary === "确认后的求职方向为 Java 后端开发。",
+            "第 1 个版本应保存用户确认后的简介"
+        );
+        client.assert(content.projects[0].highlights.length === 2, "应保留项目成果");
+    });
+%}

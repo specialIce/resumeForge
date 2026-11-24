@@ -1,0 +1,234 @@
+### 1. 用问答生成草稿
+POST http://localhost:8080/api/v1/resume-generation/draft
+Content-Type: application/json
+X-CSRF-TOKEN: {{authCsrfToken}}
+
+{
+  "answers": {
+    "fullName": "张三",
+    "projectName": "ResumeForge 简历平台",
+    "projectHighlights": "实现版本管理\n支持 PDF 导出",
+    "skills": "Java\nSpring Boot\nMySQL"
+  }
+}
+
+> {%
+    client.assert(response.status === 200, "生成草稿应返回 200");
+    client.global.set("sessionDraft", JSON.stringify(response.body.content));
+%}
+
+### 2. 新建归当前账号所有的简历
+POST http://localhost:8080/api/v1/resumes
+Content-Type: application/json
+X-CSRF-TOKEN: {{authCsrfToken}}
+
+{
+  "title": "登录后端到端验收"
+}
+
+> {%
+    client.assert(response.status === 201, "新建简历应返回 201");
+    client.global.set("sessionResumeId", response.body.publicId);
+    client.global.set("sessionInitialLockVersion", String(response.body.version));
+%}
+
+### 3. 模拟修改简介，再保存版本
+< {%
+    const content = JSON.parse(client.global.get("sessionDraft"));
+    content.basics.summary = "求职方向为 Java 后端开发。";
+    request.variables.set("sessionEditedContent", JSON.stringify(content));
+%}
+POST http://localhost:8080/api/v1/resumes/{{sessionResumeId}}/versions
+Content-Type: application/json
+X-CSRF-TOKEN: {{authCsrfToken}}
+
+{
+  "expectedLockVersion": {{sessionInitialLockVersion}},
+  "changeSummary": "保存登录后编辑过的简历",
+  "content": {{sessionEditedContent}}
+}
+
+> {%
+    client.assert(response.status === 201, "保存版本应返回 201");
+    client.assert(Number.isInteger(response.body.lockVersion), "保存后应返回新的锁版本");
+    client.global.set("sessionContentVersion", String(response.body.versionNumber));
+%}
+
+### 4. 读回编辑内容
+GET http://localhost:8080/api/v1/resumes/{{sessionResumeId}}/content
+
+> {%
+    client.assert(response.status === 200, "读取内容应返回 200");
+    client.assert(
+        String(response.body.contentVersion) === client.global.get("sessionContentVersion"),
+        "当前内容版本应等于刚保存的版本"
+    );
+    client.assert(
+        response.body.content.basics.summary === "求职方向为 Java 后端开发。",
+        "应读到编辑后的简介"
+    );
+%}
+
+### 5. 下载刚保存的版本
+GET http://localhost:8080/api/v1/resumes/{{sessionResumeId}}/versions/{{sessionContentVersion}}/pdf
+
+>> resume-session-flow.pdf
+
+
+### 6. 预览编辑器中尚未保存的内容
+POST http://localhost:8080/api/v1/resumes/preview
+Content-Type: application/json
+X-CSRF-TOKEN: {{authCsrfToken}}
+
+{
+  "content": {
+    "schemaVersion": 1,
+    "basics": {
+      "fullName": "张三",
+      "summary": "这是一份尚未保存的预览，<b>示例</b>应显示为普通文字。"
+    },
+    "skills": ["Java", "Spring Boot", "MySQL"]
+  }
+}
+
+>> resume-draft-preview.html
+
+### 7. 预览刚才保存的历史版本
+GET http://localhost:8080/api/v1/resumes/{{sessionResumeId}}/versions/{{sessionContentVersion}}/preview
+
+>> resume-version-preview.html
+
+### 8. 确认草稿预览没有改动当前保存的版本
+GET http://localhost:8080/api/v1/resumes/{{sessionResumeId}}/content
+
+> {%
+    client.test("预览后，已保存版本和简介保持一致", function () {
+        client.assert(response.status === 200, "读取内容应返回 200");
+        client.assert(
+            String(response.body.contentVersion) === client.global.get("sessionContentVersion"),
+            "当前内容版本号应与保存时一致"
+        );
+        client.assert(
+            response.body.content.basics.summary === "求职方向为 Java 后端开发。",
+            "应读到保存时的简介"
+        );
+
+        const draft = response.body.content;
+        delete draft.projects[0].highlights;
+        draft.basics.summary = "编辑中的 Java 后端求职简介。";
+
+        client.global.set("regenDraft", JSON.stringify(draft));
+        client.global.set("regenBaseLock", String(response.body.lockVersion));
+    });
+
+%}
+
+### 9. 检查编辑器草稿，定位缺少亮点的条目
+POST http://localhost:8080/api/v1/resume-review
+Content-Type: application/json
+X-CSRF-TOKEN: {{authCsrfToken}}
+
+{
+  "content": {{regenDraft}}
+}
+
+> {%
+    client.test("检查结果指出第一个项目缺少亮点", function () {
+        client.assert(response.status === 200);
+        client.assert(response.body.issues.some(issue =>
+            issue.code === "HIGHLIGHTS_MISSING" &&
+            issue.field === "content.projects[0].highlights"
+        ));
+    });
+%}
+
+### 10. 用已确认的事实重新生成亮点，查看前后对比
+POST http://localhost:8080/api/v1/resumes/{{sessionResumeId}}/regenerate-highlights
+Content-Type: application/json
+X-CSRF-TOKEN: {{authCsrfToken}}
+
+{
+  "content": {{regenDraft}},
+  "expectedLockVersion": {{regenBaseLock}},
+  "section": "PROJECTS",
+  "index": 0,
+  "facts": [
+    {
+      "action": "实现简历版本管理",
+      "result": "支持从历史版本恢复"
+    },
+    {
+      "action": "实现按版本导出 PDF"
+    }
+  ]
+}
+
+> {%
+    client.test("预览修复目标缺项并保留编辑中的简介", function () {
+        client.assert(response.status === 200);
+        const preview = response.body;
+
+        client.assert(preview.field === "content.projects[0].highlights");
+        client.assert(preview.beforeHighlights.length === 0);
+        client.assert(
+            preview.afterHighlights[0] === "实现简历版本管理。支持从历史版本恢复"
+        );
+        client.assert(preview.afterHighlights.length === 2);
+        client.assert(preview.content.basics.summary === "编辑中的 Java 后端求职简介。");
+        client.assert(!preview.review.issues.some(issue =>
+            issue.code === "HIGHLIGHTS_MISSING" && issue.field === preview.field
+        ));
+
+        client.global.set("regenPreviewContent", JSON.stringify(preview.content));
+        client.global.set("regenPreviewLock", String(preview.lockVersion));
+    });
+%}
+
+### 11. 采用预览前，读回数据库中的版本
+GET http://localhost:8080/api/v1/resumes/{{sessionResumeId}}/content
+
+> {%
+    client.test("生成预览时没有新增版本", function () {
+        client.assert(response.status === 200);
+        client.assert(String(response.body.lockVersion) === client.global.get("regenBaseLock"));
+        client.assert(String(response.body.contentVersion) === client.global.get("sessionContentVersion"));
+        client.assert(response.body.content.basics.summary === "求职方向为 Java 后端开发。");
+    });
+%}
+
+### 12. 采用预览并保存为新版本
+POST http://localhost:8080/api/v1/resumes/{{sessionResumeId}}/versions
+Content-Type: application/json
+X-CSRF-TOKEN: {{authCsrfToken}}
+
+{
+  "expectedLockVersion": {{regenPreviewLock}},
+  "changeSummary": "根据检查反馈补充项目亮点",
+  "content": {{regenPreviewContent}}
+}
+
+> {%
+    client.test("采用预览后创建新版本", function () {
+        client.assert(response.status === 201);
+        client.assert(
+            response.body.versionNumber === Number(client.global.get("sessionContentVersion")) + 1
+        );
+        client.global.set("regenSavedVersion", String(response.body.versionNumber));
+    });
+%}
+
+### 13. 读回新版本
+GET http://localhost:8080/api/v1/resumes/{{sessionResumeId}}/content
+
+> {%
+    client.test("新版本已保存亮点和简介", function () {
+        client.assert(response.status === 200);
+        const expectedContent = JSON.parse(client.global.get("regenPreviewContent"));
+        client.assert(String(response.body.contentVersion) === client.global.get("regenSavedVersion"));
+        client.assert(response.body.content.basics.summary === expectedContent.basics.summary);
+        client.assert(
+            JSON.stringify(response.body.content.projects[0].highlights) ===
+            JSON.stringify(expectedContent.projects[0].highlights)
+        );
+    });
+%}

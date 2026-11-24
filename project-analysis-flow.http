@@ -1,0 +1,152 @@
+@projectBase = http://localhost:8080/api/v1/project-analyses
+
+### 1. 提交项目材料，核对提取结果和原文出处
+POST {{projectBase}}
+Content-Type: application/json
+X-CSRF-TOKEN: {{authCsrfToken}}
+
+{
+  "title": "ResumeForge 简历平台",
+  "sourceText": "背景：面向需要在线维护简历的求职者。\n## 职责\n- 实现简历版本管理和历史恢复。\n## Tech Stack\nJava、Spring Boot、MySQL\n难点：并发创建简历版本时保证版本号唯一。\n成果：完成版本保存及 PDF 导出。\n成果：计划增加多套视觉模板。\n## 安装\n请先安装 Java。"
+}
+
+> {%
+    client.assert(response.status === 201, "创建项目解析应返回 201");
+    const analysis = response.body;
+    client.assert(analysis.candidates.length === 6, "应提取 6 条候选事实");
+    const role = analysis.candidates.find(fact => fact.field === "RESPONSIBILITY");
+    client.assert(role.lineNumber === 3, "职责应来自原文第 3 行");
+    client.assert(role.quote === "- 实现简历版本管理和历史恢复。", "应保留原文");
+    client.assert(analysis.missingQuestions.length === 0, "示例材料应覆盖五类信息");
+    client.global.set("demoProjectAnalysisId", analysis.id);
+    client.global.set("demoProjectAnalysisVersion", String(analysis.version));
+%}
+
+### 2. 验证只有确认事实后才能生成介绍
+GET {{projectBase}}/{{demoProjectAnalysisId}}/introduction
+
+> {%
+    client.assert(response.status === 409, "尚未确认时应返回 409");
+%}
+
+### 3. 确认已经完成的事实，第 8 行是计划项，留待核对
+PUT {{projectBase}}/{{demoProjectAnalysisId}}/confirmation
+Content-Type: application/json
+X-CSRF-TOKEN: {{authCsrfToken}}
+
+{
+  "expectedVersion": {{demoProjectAnalysisVersion}},
+  "confirmedLines": [1, 3, 5, 6, 7]
+}
+
+> {%
+    client.assert(response.status === 200, "确认事实应返回 200");
+    client.assert(response.body.confirmedLines.join(",") === "1,3,5,6,7", "应保存用户的选择");
+    client.assert(
+        response.body.version > Number(client.global.get("demoProjectAnalysisVersion")),
+        "确认后锁版本应推进"
+    );
+%}
+
+### 4. 生成项目介绍并验证内容
+GET {{projectBase}}/{{demoProjectAnalysisId}}/introduction
+
+> {%
+    client.test("项目介绍使用已确认的原文事实", function () {
+        client.assert(response.status === 200, "生成介绍应返回 200");
+        const text = response.body.text;
+        client.assert(text.includes("个人职责：实现简历版本管理和历史恢复。"));
+        client.assert(text.includes("项目成果：完成版本保存及 PDF 导出。"));
+        client.assert(!text.includes("计划增加多套视觉模板"));
+    });
+%}
+
+### 5. 从已确认的项目事实生成面试口述稿
+POST {{projectBase}}/{{demoProjectAnalysisId}}/interview-script
+Content-Type: application/json
+X-CSRF-TOKEN: {{authCsrfToken}}
+
+{
+  "targetRole": "Java 后端开发"
+}
+
+> {%
+    client.log("生成模式 " + response.body.mode);
+    client.log(response.body.text);
+
+    client.test("生成讲稿并保存记录", function () {
+        const expectedMode = "AI";
+        client.assert(response.status === 200, "生成应返回 200");
+
+        const script = response.body;
+        const confirmedLines = [1, 3, 5, 6, 7];
+
+        client.assert(script.mode === expectedMode, "实际模式为 " + script.mode);
+        client.assert(script.id, "应返回生成记录 ID");
+        client.assert(script.usedLines.length > 0, "至少应使用一条事实");
+        client.assert(
+            script.usedLines.every(line => confirmedLines.includes(line)),
+            "使用的行号必须已确认"
+        );
+        client.assert(
+            script.inputSnapshot.confirmedFacts.length === 5,
+            "快照应保存当时确认的五条事实"
+        );
+        client.assert(!script.text.includes("计划增加多套视觉模板"));
+
+        client.global.set("demoScriptGenerationId", script.id);
+        client.global.set("demoSavedScriptText", script.text);
+        client.global.set("demoSavedScriptVersion", String(script.analysisVersion));
+    });
+%}
+
+### 6. 查询这个项目的生成历史
+GET {{projectBase}}/{{demoProjectAnalysisId}}/interview-scripts?page=0&size=10
+
+> {%
+    client.test("历史列表中能找到刚保存的记录", function () {
+        client.assert(response.status === 200, "查询历史应返回 200");
+        client.assert(response.body.totalElements >= 1, "至少应有一条记录");
+
+        const record = response.body.items.find(
+            item => item.id === client.global.get("demoScriptGenerationId")
+        );
+        client.assert(record, "应找到刚生成的讲稿");
+        client.assert(record.targetRole === "Java 后端开发");
+    });
+%}
+
+### 7. 打开某次生成详情
+GET {{projectBase}}/{{demoProjectAnalysisId}}/interview-scripts/{{demoScriptGenerationId}}
+
+> {%
+    client.log(response.body.text);
+
+    client.test("从数据库读回讲稿和事实依据", function () {
+        client.assert(response.status === 200, "读取详情应返回 200");
+
+        const record = response.body;
+        client.assert(
+            record.text === client.global.get("demoSavedScriptText"),
+            "读回的讲稿应与生成时一致"
+        );
+        client.assert(
+            String(record.analysisVersion) === client.global.get("demoSavedScriptVersion"),
+            "应保留生成时的解析版本"
+        );
+        client.assert(record.promptVersion === "project-interview-v1");
+        client.assert(
+            record.inputSnapshot.confirmedFacts.every(
+                fact => fact.lineNumber !== 8
+            ),
+            "输入快照应只包含当时确认的事实"
+        );
+        client.assert(
+            record.inputSnapshot.confirmedFacts.some(
+                fact => fact.lineNumber === 3 &&
+                    fact.quote === "- 实现简历版本管理和历史恢复。"
+            ),
+            "应能查到原文出处"
+        );
+    });
+%}

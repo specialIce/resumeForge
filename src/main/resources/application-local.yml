@@ -1,0 +1,30 @@
+spring:
+  datasource:
+    url: jdbc:mysql://${DB_HOST}:${DB_PORT:3306}/${DB_NAME:resume_forge}?useUnicode=true&characterEncoding=UTF-8&serverTimezone=UTC&sslMode=${DB_SSL_MODE:PREFERRED}
+    username: ${DB_USERNAME}
+    password: ${DB_PASSWORD}
+
+    hikari:
+      pool-name: ResumeForgeHikariPool
+      maximum-pool-size: 5
+      minimum-idle: 1
+      connection-timeout: 10000
+      validation-timeout: 5000
+      idle-timeout: 300000
+      max-lifetime: 1200000
+
+  jpa:
+    show-sql: false
+
+  web:
+    error:
+      include-message: always
+      include-binding-errors: always
+      include-stacktrace: never
+      include-exception: false
+      include-path: always
+
+logging:
+  level:
+    com.resumeforge.platform: DEBUG
+    org.hibernate.SQL: DEBUG

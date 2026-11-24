@@ -1,0 +1,518 @@
+### TEST1
+/
+### 创建一份有名称的简历
+POST http://localhost:8080/api/v1/resumes
+Content-Type: application/json
+X-User-Id: 2
+
+{
+  "title": "Java后端求职简历"
+}
+
+### 创建一份未命名简历
+POST http://localhost:8080/api/v1/resumes
+Content-Type: application/json
+X-User-Id: 1
+
+{}
+
+
+### TEST2
+/
+### 查询用户1的简历列表
+GET http://localhost:8080/api/v1/resumes?page=0&size=10
+X-User-Id: 1
+
+### 查询用户2的简历列表
+GET http://localhost:8080/api/v1/resumes?page=0&size=10
+X-User-Id: 2
+
+### 测试错误页码
+GET http://localhost:8080/api/v1/resumes?page=-1&size=10
+X-User-Id: 1
+
+### 测试过大的每页数量
+GET http://localhost:8080/api/v1/resumes?page=0&size=1000
+X-User-Id: 1
+
+
+### TEST3:
+/
+### 查询自己的简历详情
+GET http://localhost:8080/api/v1/resumes/2ba50185-264f-4bcd-88c9-7b46e4176871
+X-User-Id: 1
+
+### 使用其他用户查询同一份简历
+GET http://localhost:8080/api/v1/resumes/3b670681-fd8e-47c5-a1ad-c052707012bc
+X-User-Id: 2
+
+### 查询不存在的简历
+GET http://localhost:8080/api/v1/resumes/00000000-0000-0000-0000-000000000000
+X-User-Id: 1
+
+### 使用非法UUID
+GET http://localhost:8080/api/v1/resumes/not-a-uuid
+X-User-Id: 1
+
+
+### TEST4:
+/
+### 查询详情
+GET http://localhost:8080/api/v1/resumes/2ba50185-264f-4bcd-88c9-7b46e4176871
+X-User-Id: 1
+
+### 正确重命名
+PATCH http://localhost:8080/api/v1/resumes/2ba50185-264f-4bcd-88c9-7b46e4176871
+Content-Type: application/json
+X-User-Id: 1
+
+{
+  "title": "Java高级后端简历",
+  "version": 0
+}
+
+### 使用过期版本重命名
+PATCH http://localhost:8080/api/v1/resumes/2ba50185-264f-4bcd-88c9-7b46e4176871
+Content-Type: application/json
+X-User-Id: 1
+
+{
+  "title": "错误覆盖",
+  "version": 0
+}
+
+### 空名称
+PATCH http://localhost:8080/api/v1/resumes/2ba50185-264f-4bcd-88c9-7b46e4176871
+Content-Type: application/json
+X-User-Id: 1
+
+{
+  "title": "   ",
+  "version": 1
+}
+
+
+### TEST5:
+/
+### 复制简历
+POST http://localhost:8080/api/v1/resumes/2ba50185-264f-4bcd-88c9-7b46e4176871/copy
+X-User-Id: 1
+
+### 用户2尝试复制用户1的简历
+POST http://localhost:8080/api/v1/resumes/2ba50185-264f-4bcd-88c9-7b46e4176871/copy
+X-User-Id: 2
+
+
+### TEST6:
+/
+### 设置默认简历
+PUT http://localhost:8080/api/v1/resumes/63b5acfb-0f18-4961-9843-1622a47e708c/default
+X-User-Id: 1
+
+
+### TEST7:
+/
+### 查询准备删除的简历
+GET http://localhost:8080/api/v1/resumes/2ba50185-264f-4bcd-88c9-7b46e4176871
+X-User-Id: 1
+### 删除普通简历
+DELETE http://localhost:8080/api/v1/resumes/2ba50185-264f-4bcd-88c9-7b46e4176871?version=2
+X-User-Id: 1
+
+### TEST8:
+/
+###归档
+PUT http://localhost:8080/api/v1/resumes/3b670681-fd8e-47c5-a1ad-c052707012bc/archive?version=2
+X-User-Id: 1
+###使用归档后响应中的新版本
+PUT http://localhost:8080/api/v1/resumes/3b670681-fd8e-47c5-a1ad-c052707012bc/activate?version=3
+X-User-Id: 1
+###验证归档简历不能设为默认
+PUT http://localhost:8080/api/v1/resumes/3b670681-fd8e-47c5-a1ad-c052707012bc/default
+X-User-Id: 1
+
+
+
+### TEST9:
+/
+###
+POST http://localhost:8080/api/v1/resumes/63b5acfb-0f18-4961-9843-1622a47e708c/versions
+Content-Type: application/json
+X-User-Id: 2
+
+{
+  "content": {
+    "basics": {
+      "fullName": "张三",
+      "email": "zhangsan@example.com"
+    },
+    "skills": [
+      "Java",
+      "Spring Boot",
+      "MySQL"
+    ]
+  },
+  "changeSummary": "创建初始版本"
+}
+
+### TEST10:
+/
+###
+GET http://localhost:8080/api/v1/resumes/63b5acfb-0f18-4961-9843-1622a47e708c/versions?page=0&size=10
+X-User-Id: 2
+
+###
+GET http://localhost:8080/api/v1/resumes/63b5acfb-0f18-4961-9843-1622a47e708c/versions/3
+X-User-Id: 2
+
+### TEST11:
+GET http://localhost:8080/api/v1/resumes/63b5acfb-0f18-4961-9843-1622a47e708c
+X-User-Id: 2
+
+###
+POST http://localhost:8080/api/v1/resumes/63b5acfb-0f18-4961-9843-1622a47e708c/versions/1/restore
+Content-Type: application/json
+X-User-Id: 2
+
+{
+  "expectedLockVersion": 4
+}
+
+
+###TEST12:
+/
+###
+GET http://localhost:8080/api/v1/resumes/63b5acfb-0f18-4961-9843-1622a47e708c/content
+X-User-Id: 2
+
+
+###TEST13:
+/
+###
+POST http://localhost:8080/api/v1/resumes/63b5acfb-0f18-4961-9843-1622a47e708c/versions
+X-User-Id: 2
+Content-Type: application/json
+
+{
+  "content": {
+    "basic": {
+      "name": "测试用户"
+    }
+  },
+  "changeSummary": "更新基本信息",
+  "expectedLockVersion":5
+}
+
+
+### 1. 读取当前内容和锁版本
+GET http://localhost:8080/api/v1/resumes/63b5acfb-0f18-4961-9843-1622a47e708c/content
+X-User-Id: 2
+
+### 2. 保存第一份标准简历样例
+POST http://localhost:8080/api/v1/resumes/63b5acfb-0f18-4961-9843-1622a47e708c/versions
+X-User-Id: 2
+Content-Type: application/json
+
+{
+  "expectedLockVersion": 6,
+  "changeSummary": "保存标准简历样例",
+  "content": {
+    "schemaVersion": 1,
+    "basics": {
+      "fullName": "张三",
+      "email": "zhangsan@example.com",
+      "summary": "Java 后端开发，熟悉 Spring Boot 和 MySQL。"
+    },
+    "education": [
+      {
+        "school": "示例大学",
+        "major": "软件工程",
+        "degree": "本科",
+        "startDate": "2021-09",
+        "endDate": "2025-06"
+      }
+    ],
+    "experiences": [
+      {
+        "company": "示例科技",
+        "role": "Java 后端实习生",
+        "startDate": "2024-07",
+        "endDate": "2024-09",
+        "highlights": ["参与接口开发与数据库查询优化。"]
+      }
+    ],
+    "projects": [
+      {
+        "name": "ResumeForge 简历平台",
+        "role": "后端开发",
+        "highlights": ["实现简历版本保存、历史恢复和并发冲突校验。"]
+      }
+    ],
+    "skills": ["Java", "Spring Boot", "MySQL", "Git"]
+  }
+}
+
+### 2. 保存分页测试版本
+< {%
+    const detail = "使用 Spring Boot 实现简历版本管理，使用 MySQL 保存内容快照，并验证长文本能在页面内正常换行。";
+    const highlights = Array.from({ length: 50 }, (_, i) =>
+        `第 ${i + 1} 条：${detail.repeat(3)}`
+    );
+    highlights.push("分页验收结束");
+    request.variables.set("paginationHighlights", JSON.stringify(highlights));
+%}
+POST http://localhost:8080/api/v1/resumes/63b5acfb-0f18-4961-9843-1622a47e708c/versions
+X-User-Id: 2
+Content-Type: application/json
+
+{
+  "expectedLockVersion": 7,
+  "changeSummary": "PDF 分页验收",
+  "content": {
+    "schemaVersion": 1,
+    "basics": {
+      "fullName": "张三"
+    },
+    "projects": [
+      {
+        "name": "ResumeForge 分页测试",
+        "role": "后端开发",
+        "highlights": {{paginationHighlights}}
+      }
+    ],
+    "skills": ["Java", "Spring Boot", "MySQL"]
+  }
+}
+
+### 下载指定版本的简历 PDF
+GET http://localhost:8080/api/v1/resumes/63b5acfb-0f18-4961-9843-1622a47e708c/versions/6/pdf
+X-User-Id: 2
+
+>> resume-export-test.pdf
+
+
+
+### 获取简历问答题目
+GET http://localhost:8080/api/v1/resume-generation/questions
+
+### 生成简历草稿
+POST http://localhost:8080/api/v1/resume-generation/draft
+Content-Type: application/json
+
+{
+  "answers": {
+    "fullName": "张三",
+    "email": "zhangsan@example.com",
+    "school": "示例大学",
+    "major": "软件工程",
+    "projectName": "ResumeForge 简历平台",
+    "projectRole": "后端开发",
+    "projectHighlights": "实现简历版本管理\n\n支持指定版本的 PDF 导出",
+    "skills": "Java\nSpring Boot\nMySQL"
+  }
+}
+
+### 校验空白姓名
+POST http://localhost:8080/api/v1/resume-generation/draft
+Content-Type: application/json
+
+{
+  "answers": {
+    "fullName": "   "
+  }
+}
+
+
+
+### 1. 根据问答生成草稿
+POST http://localhost:8080/api/v1/resume-generation/draft
+Content-Type: application/json
+
+{
+  "answers": {
+    "fullName": "张三",
+    "summary": "熟悉 Java 和 MySQL。",
+    "projectName": "ResumeForge 简历平台",
+    "projectRole": "后端开发",
+    "projectHighlights": "实现简历版本管理\n支持指定版本的 PDF 导出",
+    "skills": "Java\nSpring Boot\nMySQL"
+  }
+}
+
+> {%
+    client.assert(response.status === 200, "生成草稿应返回 200");
+    client.global.set("qaDraftContent", JSON.stringify(response.body.content));
+%}
+
+### 2. 新建一份测试简历
+POST http://localhost:8080/api/v1/resumes
+Content-Type: application/json
+X-User-Id: 2
+
+{
+  "title": "问答生成联调"
+}
+
+> {%
+    client.assert(response.status === 201, "新建简历应返回 201");
+    client.global.set("qaResumeId", response.body.publicId);
+    client.global.set("qaLockVersion", String(response.body.version));
+%}
+
+### 3. 模拟编辑简介，然后保存正式版本
+< {%
+    const content = JSON.parse(client.global.get("qaDraftContent"));
+    content.basics.summary = "求职方向：Java 后端开发。";
+    request.variables.set("qaEditedContent", JSON.stringify(content));
+%}
+POST http://localhost:8080/api/v1/resumes/{{qaResumeId}}/versions
+Content-Type: application/json
+X-User-Id: 2
+
+{
+  "expectedLockVersion": {{qaLockVersion}},
+  "changeSummary": "保存问答生成并编辑后的简历",
+  "content": {{qaEditedContent}}
+}
+
+> {%
+    client.assert(response.status === 201, "保存版本应返回 201");
+    client.global.set("qaContentVersion", String(response.body.versionNumber));
+    client.assert(Number.isInteger(response.body.lockVersion), "保存响应应返回锁版本");
+    client.global.set("qaLatestLockVersion", String(response.body.lockVersion));
+%}
+
+### 4. 从编辑接口读回已保存的内容
+GET http://localhost:8080/api/v1/resumes/{{qaResumeId}}/content
+X-User-Id: 2
+
+### 5. 下载刚保存的版本
+GET http://localhost:8080/api/v1/resumes/{{qaResumeId}}/versions/{{qaContentVersion}}/pdf
+X-User-Id: 2
+
+>> resume-questionnaire-test.pdf
+
+### 用保存响应里的锁版本恢复快照
+POST http://localhost:8080/api/v1/resumes/{{qaResumeId}}/versions/{{qaContentVersion}}/restore
+Content-Type: application/json
+X-User-Id: 2
+
+{
+  "expectedLockVersion": {{qaLatestLockVersion}}
+}
+
+
+
+### 注册测试账号
+POST http://localhost:8080/api/v1/auth/register
+Content-Type: application/json
+X-CSRF-TOKEN: {{authCsrfToken}}
+
+{
+  "email": "ResumeForge.Test@example.com",
+  "password": "demo-only-8J!RiverSand"
+}
+
+
+### 1. 获取 CSRF 令牌
+GET http://localhost:8080/api/v1/auth/csrf
+
+> {%
+    client.assert(response.status === 200, "获取 CSRF 令牌应返回 200");
+    client.global.set("authCsrfToken", response.body.token);
+%}
+
+### 2. 登录
+POST http://localhost:8080/api/v1/auth/login
+Content-Type: application/x-www-form-urlencoded
+X-CSRF-TOKEN: {{authCsrfToken}}
+
+email=resumeforge.test%40example.com&password=demo-only-8J%21RiverSand
+
+### 3. 查询当前登录账号
+GET http://localhost:8080/api/v1/auth/me
+
+### 4. 退出登录（先重新运行第 1 条）
+POST http://localhost:8080/api/v1/auth/logout
+X-CSRF-TOKEN: {{authCsrfToken}}
+
+### A 新建简历
+POST http://localhost:8080/api/v1/resumes
+Content-Type: application/json
+X-CSRF-TOKEN: {{authCsrfToken}}
+
+{
+  "title": "账号归属验收"
+}
+
+> {%
+    client.assert(response.status === 201, "新建简历应返回 201");
+    client.global.set("ownershipResumeId", response.body.publicId);
+%}
+
+### 查询这份简历的编辑内容
+GET http://localhost:8080/api/v1/resumes/{{ownershipResumeId}}/content
+
+
+### 检查一份有缺项和日期矛盾的草稿
+POST http://localhost:8080/api/v1/resume-review
+Content-Type: application/json
+X-CSRF-TOKEN: {{authCsrfToken}}
+
+{
+  "content": {
+    "schemaVersion": 1,
+    "basics": { "fullName": "张三" },
+    "education": [
+      { "school": "示例大学", "startDate": "2025-09", "endDate": "2024-06" }
+    ],
+    "projects": [
+      { "name": "ResumeForge", "highlights": [] }
+    ],
+    "skills": []
+  }
+}
+
+> {%
+    client.test("准确指出四个问题", () => {
+        client.assert(response.status === 200, "检查应返回 200");
+        const fieldsByCode = Object.fromEntries(
+            response.body.issues.map(issue => [issue.code, issue.field])
+        );
+
+        client.assert(response.body.issues.length === 4);
+        client.assert(fieldsByCode.CONTACT_MISSING === "content.basics");
+        client.assert(fieldsByCode.DATE_RANGE_INVALID === "content.education[0].endDate");
+        client.assert(fieldsByCode.HIGHLIGHTS_MISSING === "content.projects[0].highlights");
+        client.assert(fieldsByCode.SKILLS_MISSING === "content.skills");
+    });
+%}
+
+### 修改后重新检查
+POST http://localhost:8080/api/v1/resume-review
+Content-Type: application/json
+X-CSRF-TOKEN: {{authCsrfToken}}
+
+{
+  "content": {
+    "schemaVersion": 1,
+    "basics": { "fullName": "张三", "email": "zhangsan@example.com" },
+    "education": [
+      { "school": "示例大学", "startDate": "2021-09", "endDate": "2025-06" }
+    ],
+    "projects": [
+      {
+        "name": "ResumeForge",
+        "highlights": ["实现简历版本保存和历史恢复。"]
+      }
+    ],
+    "skills": ["Java", "Spring Boot", "MySQL"]
+  }
+}
+
+> {%
+    client.test("修正后没有剩余提示", () => {
+        client.assert(response.status === 200);
+        client.assert(response.body.issues.length === 0, "应返回空的 issues 列表");
+    });
+%}
